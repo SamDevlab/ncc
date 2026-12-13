@@ -1,0 +1,44 @@
+name: Lab circular export qualification
+on:
+  push:
+    branches: [lab/cp097-ncc-qualification]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COREPACK_DEFAULT_TO_LATEST: '0'
+      COREPACK_ENABLE_STRICT: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ddcc602b7615b14094b2ab6a3e1b57833e8c4377
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcairo2-dev libjpeg-dev libpango1.0-dev libgif-dev librsvg2-dev
+      - name: Install frozen dependencies
+        run: |
+          git rev-parse HEAD
+          corepack enable pnpm
+          npm i -g node-gyp
+          pnpm install --frozen-lockfile
+      - run: pnpm build-test-binary
+      - run: pnpm build
+      - name: Reproduce reporter case on built distribution
+        run: |
+          set -euo pipefail
+          node test/fixtures/circular-star-exports/main.mjs
+          node dist/ncc/cli.js build test/fixtures/circular-star-exports/main.mjs -o "$RUNNER_TEMP/circular-dist"
+          node "$RUNNER_TEMP/circular-dist/index.mjs"
+      - run: pnpm test --runInBand
+      - run: pnpm test-coverage
